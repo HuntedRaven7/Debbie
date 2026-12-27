@@ -1,0 +1,22 @@
+name: Validate Renovate Config
+
+on:
+  pull_request:
+  merge_group:
+  push:
+    branches:
+      - main
+    paths:
+      - ".github/renovate.json"
+      - ".github/workflows/renovate.yml"
+      - ".github/workflows/validate-renovate.yml"
+
+permissions:
+  {}
+
+jobs:
+  validate:
+    name: Validate Renovate config
+    permissions:
+      contents: read
+    uses: projectbluefin/actions/.github/workflows/reusable-validate-renovate.yml@92445db63e79c0251cb9b8d299916248b2398450 # v1
