@@ -1,7 +1,7 @@
-export IMAGE_NAME := env("IMAGE_NAME", "finpilot")
-export DEFAULT_TAG := env("DEFAULT_TAG", "stable")
+export IMAGE_NAME := env("IMAGE_NAME", "base")
+export DEFAULT_TAG := env("DEFAULT_TAG", "testing")
 export PODMAN := env("PODMAN", "podman")
-export REPO_ORG := env("GITHUB_REPOSITORY_OWNER", "projectbluefin")
+export REPO_ORG := env("GITHUB_REPOSITORY_OWNER", "huntedraven7")
 export bib_image := env("BIB_IMAGE", "ghcr.io/osbuild/bootc-image-builder:latest@sha256:734549504a6dc493518a4f7441fcd61b86ac8289be6eba75e791431027d467b7")
 export qemu_image := env("QEMU_IMAGE", "ghcr.io/qemus/qemu:7.50@sha256:e7f6fda52503a546fd649670ba46e4bc23dc6dcef275bc3fac48877fbbc430df")
 export vm_ram := env("VM_RAM", "8192")
@@ -137,7 +137,7 @@ sudoif command *args:
 # registry already has that version, and a clean worktree also stamps the short
 # HEAD SHA.
 #
-# Example: just build finpilot stable-testing
+# Example: just build base testing
 
 # Build the image using the specified parameters
 [group('Image')]
@@ -149,7 +149,7 @@ build $target_image=IMAGE_NAME $tag=DEFAULT_TAG:
     # is `FROM ... AS name`. Renovate is what moves its tag, so a bump needs no
     # second edit. The tag is taken verbatim, so Fedora's numeric major and
     # CentOS's `stream10` both work.
-    base_from=$(grep -iE '^FROM[[:space:]]' Containerfile | grep -viE '[[:space:]]as[[:space:]]' | head -n1)
+    base_from=$(grep -iE '^FROM[[:space:]]+docker\.io/library/debian:' Containerfile | head -n1)
     base_tag=$(sed -E 's|^FROM[[:space:]]+[^@:[:space:]]*:([^@[:space:]]+)(@.*)?$|\1|' <<<"${base_from}")
     base_ref=$(sed -E 's|^FROM[[:space:]]+||; s|@.*$||; s|:[^:/]*$||' <<<"${base_from}")
     base_image_name="${base_ref##*/}"
@@ -160,10 +160,9 @@ build $target_image=IMAGE_NAME $tag=DEFAULT_TAG:
 
     # Image identity, resolved once: an explicit IMAGE_VENDOR wins, then the
     # repository owner GitHub Actions supplies, then the Containerfile's
-    # ARG IMAGE_VENDOR, which is what a local build of a copy of the template
-    # uses. projectbluefin is the last resort for a Containerfile without it.
+    # ARG IMAGE_VENDOR. huntedraven7 is the last resort.
     containerfile_vendor=$(sed -n 's/^ARG IMAGE_VENDOR="\(.*\)"$/\1/p' Containerfile | head -n1)
-    image_vendor="${IMAGE_VENDOR:-${GITHUB_REPOSITORY_OWNER:-${containerfile_vendor:-projectbluefin}}}"
+    image_vendor="${IMAGE_VENDOR:-${GITHUB_REPOSITORY_OWNER:-${containerfile_vendor:-huntedraven7}}}"
 
     # target_image names the local image, and the VM recipes pass it with a
     # `localhost/` prefix. The identity must not carry that prefix: image-info
@@ -174,7 +173,7 @@ build $target_image=IMAGE_NAME $tag=DEFAULT_TAG:
 
     # Bluefin-style version string: <base-tag>.<date> for stable,
     # <image-tag>-<base-tag>.<date> for everything else.
-    if [[ "${tag}" =~ stable ]]; then
+    if [[ "${tag}" == "stable" || "${tag}" == "testing" ]]; then
         ver="${base_tag}.$(date +%Y%m%d)"
     else
         ver="${tag}-${base_tag}.$(date +%Y%m%d)"
@@ -203,11 +202,11 @@ build $target_image=IMAGE_NAME $tag=DEFAULT_TAG:
     fi
 
     # Image identity ARGs - these define how bootc/ublue ecosystem recognizes the image.
-    # Override via env vars: IMAGE_NAME, IMAGE_VENDOR, UBLUE_IMAGE_TAG. The base
+    # Override via env vars: IMAGE_NAME, IMAGE_VENDOR, IMAGE_TAG. The base
     # image name is not an env var: it is derived from the FROM line above.
     BUILD_ARGS+=("--build-arg" "IMAGE_NAME=${image_name}")
     BUILD_ARGS+=("--build-arg" "IMAGE_VENDOR=${image_vendor}")
-    BUILD_ARGS+=("--build-arg" "UBLUE_IMAGE_TAG=${UBLUE_IMAGE_TAG:-${tag}}")
+    BUILD_ARGS+=("--build-arg" "IMAGE_TAG=${IMAGE_TAG:-${tag}}")
     BUILD_ARGS+=("--build-arg" "BASE_IMAGE_NAME=${base_image_name}")
 
     # The Containerfile owns the OCI/ArtifactHub metadata, including URLs
@@ -235,6 +234,7 @@ build $target_image=IMAGE_NAME $tag=DEFAULT_TAG:
         "${BUILD_ARGS[@]}" \
         "${CACHE_ARGS[@]}" \
         --pull=newer \
+        --target "${image_name}" \
         --tag "${target_image}:${tag}" \
         .
 
@@ -277,7 +277,7 @@ tag-images $image_name="" $default_tag="" $tags="":
 # rootful, so CI runs `sudo -E just sbom`. build-image.yml and pr-build.yml both
 # call this recipe, so the PR check scans exactly the way main does (#686).
 #
-# Example: sudo -E just sbom finpilot stable
+# Example: sudo -E just sbom base testing
 
 # Generate the SBOM for a locally built image
 [group('Image')]
@@ -300,7 +300,7 @@ sbom $target_image=IMAGE_NAME $tag=DEFAULT_TAG $out="sbom-current":
         --source-name "${target_image}" \
         --source-version "${tag}" \
         --parallelism 1 \
-        --override-default-catalogers rpm-db-cataloger \
+        --override-default-catalogers dpkg-db-cataloger \
         -o "spdx-json=${file}"
 
     echo "SBOM: ${file}, $(wc -c <"${file}") bytes"
@@ -360,12 +360,12 @@ _build-bib $target_image $tag $type $config: (_rootful_load_image target_image t
     # repository in image-info.json, which keeps one source of truth for forks
     # and means iso/iso.toml carries no image reference at all. The caller's tag
     # names the channel: the baked image-tag is the compose-time tag, and
-    # `:stable` is a digest copy of the `:stable-testing` build, so trusting it
+    # `:stable` is a digest copy of the `:testing` build, so trusting it
     # would put every machine installed from a stable ISO on the test channel.
     build_image="${target_image}:${tag}"
     if [[ "${type}" == "iso" ]]; then
         image_info=$(just sudoif podman run --rm --entrypoint /usr/bin/cat \
-            "${target_image}:${tag}" /usr/share/ublue-os/image-info.json)
+            "${target_image}:${tag}" /usr/share/debbie/image-info.json)
         image_ref=$(jq -r '."image-ref"' <<<"${image_info}" | sed 's|.*docker://||')
         build_image="${image_ref}:${tag}"
         just sudoif podman tag "${target_image}:${tag}" "${build_image}"
