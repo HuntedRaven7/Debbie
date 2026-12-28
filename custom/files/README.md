@@ -1,11 +1,5 @@
 # custom/files
 
-System files overlaid onto the image root.
-
-The tree under `custom/files/` mirrors the image filesystem, so
-`custom/files/usr/lib/systemd/system/foo.service` lands at
-`/usr/lib/systemd/system/foo.service`. Use it for systemd units, presets,
-tmpfiles.d and sysusers.d entries, and other system payloads the template ships.
-
-`custom/config/` is the seam for new-user configuration instead. The `customize`
-skill decides which seam a given file belongs in.
+Files here are mirrored onto the image root by `build/10-overlay.sh`
+(this README excluded). Keep paths absolute-in-image, e.g.
+`custom/files/usr/lib/systemd/system/example.service`.

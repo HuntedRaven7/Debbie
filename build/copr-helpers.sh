@@ -1,30 +1,5 @@
-#!/usr/bin/bash
-set -euo pipefail
-
-###############################################################################
-# COPR Helper Functions
-###############################################################################
-# These helper functions follow the @ublue-os/bluefin pattern for managing
-# COPR repositories in a safe, isolated manner.
-###############################################################################
-
-copr_install_isolated() {
-	local copr_name="$1"
-	shift
-	local packages=("$@")
-
-	if [[ ${#packages[@]} -eq 0 ]]; then
-		echo "ERROR: No packages specified for copr_install_isolated"
-		return 1
-	fi
-
-	repo_id="copr:copr.fedorainfracloud.org:${copr_name//\//:}"
-
-	echo "Installing ${packages[*]} from COPR $copr_name (isolated)"
-
-	dnf5 -y copr enable "$copr_name"
-	dnf5 -y copr disable "$copr_name"
-	dnf5 -y install --enablerepo="$repo_id" "${packages[@]}"
-
-	echo "Installed ${packages[*]} from $copr_name"
-}
+#!/usr/bin/env bash
+# Stub: COPR/dnf helpers were Fedora-template machinery. Debbie is
+# Debian/apt; this file is kept only so old references fail soft until
+# a cleanup PR removes it.
+echo "copr-helpers.sh is obsolete on Debbie (Debian/apt)." >&2
