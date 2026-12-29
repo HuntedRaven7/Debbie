@@ -64,7 +64,7 @@ fi
 
 cat >/etc/apt/sources.list.d/gems.sources <<'SOURCES'
 Types: deb
-URIs: https://quinn.tarxz.zip/gems
+URIs: https://edward.tarxz.zip/gems
 Suites: stable
 Components: main
 Architectures: amd64
@@ -76,7 +76,7 @@ apt-get update
 
 # Gems `stable` is a moving alias; refuse to build if it no longer means
 # trixie (suite rollover guard).
-if ! grep -Rqs "^Codename: trixie$" /var/lib/apt/lists/*quinn*InRelease; then
+if ! grep -Rqs "^Codename: trixie$" /var/lib/apt/lists/*edward*InRelease; then
     echo "ERROR: Gems stable suite is not Codename trixie" >&2
     exit 1
 fi
